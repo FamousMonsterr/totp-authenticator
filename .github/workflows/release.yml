@@ -1,0 +1,258 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  prepare:
+    name: Read version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is-tag: ${{ steps.version.outputs.is-tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: version
+        run: |
+          version=$(sed -n 's/^appVersionName=//p' gradle.properties)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$version" || {
+              echo "::error::Tag $GITHUB_REF_NAME does not match appVersionName=$version"
+              exit 1
+            }
+            echo "is-tag=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "is-tag=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    needs: prepare
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::Secret ANDROID_KEYSTORE_BASE64 is not set, the APK will be debug-signed"
+          else
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "TOTP_KEYSTORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        env:
+          TOTP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          TOTP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          TOTP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: bash ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Collect
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist
+          cp build/outputs/apk/release/app-release.apk "dist/TOTP-Authenticator-${VERSION}-android.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android
+          path: dist/*
+          if-no-files-found: error
+
+  linux:
+    name: Linux (deb + portable)
+    runs-on: ubuntu-latest
+    needs: prepare
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: bash ./gradlew desktopTest packageDeb createDistrib --no-daemon --stacktrace
+
+      - name: Smoke test (the app must start and keep running)
+        run: |
+          set +e
+          timeout 30s xvfb-run -a "build/compose/binaries/main/app/TOTP Authenticator/bin/TOTP Authenticator"
+          # 124 is `timeout` stopping an app that was still alive.
+          test $? -eq 124
+
+      - name: Collect
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          mkdir -p dist
+          find build/compose/binaries -name "*.deb" -exec cp {} "dist/TOTP-Authenticator-${VERSION}-linux-x86_64.deb" \;
+          cd build/compose/binaries/main/app
+          zip -qr "$GITHUB_WORKSPACE/dist/TOTP-Authenticator-${VERSION}-linux-x86_64-portable.zip" "TOTP Authenticator"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-linux
+          path: dist/*
+          if-no-files-found: error
+
+  windows:
+    name: Windows (msi + portable)
+    runs-on: windows-latest
+    needs: prepare
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: bash ./gradlew desktopTest packageMsi createDistrib --no-daemon --stacktrace
+
+      - name: Smoke test (the app must start and keep running)
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "build\compose\binaries\main\app\TOTP Authenticator\TOTP Authenticator.exe").Path
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 25
+          if ($process.HasExited) { throw "The app exited early with code $($process.ExitCode)" }
+          Stop-Process -Id $process.Id
+
+      - name: Collect
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Get-ChildItem -Recurse -Filter *.msi build\compose\binaries |
+            Copy-Item -Destination "dist\TOTP-Authenticator-${env:VERSION}-windows-x86_64.msi"
+          Compress-Archive -Path "build\compose\binaries\main\app\TOTP Authenticator" `
+            -DestinationPath "dist\TOTP-Authenticator-${env:VERSION}-windows-x86_64-portable.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows
+          path: dist/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build and test
+        run: bash ./gradlew desktopTest packageDmg createDistrib --no-daemon --stacktrace
+
+      - name: Smoke test and screenshot
+        run: |
+          # A demo account with the public RFC 4648 test key, so the screenshot shows a real row.
+          security add-generic-password -U -s totp-authenticator -a accounts -l "TOTP Authenticator" \
+            -w '[{"id":"demo","name":"demo@example.com","secret":"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"}]'
+          APP="build/compose/binaries/main/app/TOTP Authenticator/MacOS/TOTP Authenticator"
+          "$APP" > "$RUNNER_TEMP/app.log" 2>&1 &
+          pid=$!
+          sleep 25
+          if ! kill -0 "$pid" 2>/dev/null; then
+            cat "$RUNNER_TEMP/app.log"
+            echo "::error::The app exited early"
+            exit 1
+          fi
+          mkdir -p dist
+          window=$(swift tools/window-id.swift "TOTP Authenticator")
+          if [ -n "$window" ]; then
+            screencapture -x -o -l "$window" dist/screenshot-macos.png
+          else
+            screencapture -x dist/screenshot-macos.png
+          fi
+          kill "$pid"
+
+      - name: Collect
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          find build/compose/binaries -name "*.dmg" -exec cp {} "dist/TOTP-Authenticator-${VERSION}-macos-${ARCH}.dmg" \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-macos-${{ matrix.arch }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.arch == 'arm64'
+        with:
+          name: screenshot-macos
+          path: dist/screenshot-macos.png
+
+  release:
+    name: Publish GitHub Release
+    if: needs.prepare.outputs.is-tag == 'true'
+    needs: [prepare, android, linux, windows, macos]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum *.apk *.deb *.dmg *.msi *.zip > SHA256SUMS.txt
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: TOTP Authenticator ${{ needs.prepare.outputs.version }}
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            Install notes are in the [README](https://github.com/FamousMonsterr/totp-authenticator#download):
+
+            - **macOS**: the app is not notarized, allow it under *System Settings → Privacy & Security → Open Anyway*.
+            - **Windows**: SmartScreen asks for confirmation, choose *More info → Run anyway*.
+            - **Android**: allow installs from your browser when asked.
+
+            `SHA256SUMS.txt` lists every file of this release.
