@@ -2,8 +2,8 @@ package io.github.famousmonsterr.totpauthenticator;
 
 import com.sun.jna.LastErrorException;
 import com.sun.jna.Pointer;
-import com.sun.jna.PointerByReference;
 import com.sun.jna.WString;
+import com.sun.jna.ptr.PointerByReference;
 import com.sun.jna.win32.StdCallLibrary;
 
 /**

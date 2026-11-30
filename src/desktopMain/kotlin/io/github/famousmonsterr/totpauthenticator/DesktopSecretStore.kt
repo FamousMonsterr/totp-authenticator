@@ -4,9 +4,9 @@ import com.sun.jna.LastErrorException
 import com.sun.jna.Memory
 import com.sun.jna.Native
 import com.sun.jna.Pointer
-import com.sun.jna.PointerByReference
 import com.sun.jna.Structure
 import com.sun.jna.WString
+import com.sun.jna.ptr.PointerByReference
 import io.github.famousmonsterr.totpauthenticator.core.SecretStore
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -60,7 +60,7 @@ class Credential : Structure {
 }
 
 @Structure.FieldOrder("dwLowDateTime", "dwHighDateTime")
-class FileTime : Structure {
+class FileTime : Structure() {
     @JvmField var dwLowDateTime: Int = 0
 
     @JvmField var dwHighDateTime: Int = 0
