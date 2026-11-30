@@ -75,7 +75,7 @@ jobs:
           mkdir -p dist
           cp build/outputs/apk/release/*-release.apk "dist/TOTP-Authenticator-${VERSION}-android.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-android
           path: dist/*
@@ -114,7 +114,7 @@ jobs:
           cd build/compose/binaries/main/app
           zip -qr "$GITHUB_WORKSPACE/dist/TOTP-Authenticator-${VERSION}-linux-x86_64-portable.zip" "TOTP Authenticator"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-linux
           path: dist/*
@@ -157,7 +157,7 @@ jobs:
           Compress-Archive -Path "build\compose\binaries\main\app\TOTP Authenticator" `
             -DestinationPath "dist\TOTP-Authenticator-${env:VERSION}-windows-x86_64-portable.zip"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-windows
           path: dist/*
@@ -223,13 +223,13 @@ jobs:
         run: |
           find build/compose/binaries -name "*.dmg" -exec cp {} "dist/TOTP-Authenticator-${VERSION}-macos-${ARCH}.dmg" \;
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: app-macos-${{ matrix.arch }}
           path: dist/*.dmg
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.arch == 'arm64'
         with:
           name: screenshot-macos
