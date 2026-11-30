@@ -68,8 +68,8 @@ private class WindowsCredentialStore : SecretStore {
      * DWORD CredentialBlobSize, LPBYTE CredentialBlob, DWORD Persist, DWORD AttributeCount,
      * PCREDENTIAL_ATTRIBUTE Attributes, LPTSTR TargetAlias, LPTSTR UserName.
      */
-    private val pointerSize = Native.POINTER_SIZE
-    private val targetNameOffset = 2 * 4
+    private val pointerSize = Native.POINTER_SIZE.toLong()
+    private val targetNameOffset = 2 * 4L
     private val blobSizeOffset = targetNameOffset + 2 * pointerSize + 8
     private val blobOffset = align(blobSizeOffset + 4, pointerSize)
     private val persistOffset = blobOffset + pointerSize
@@ -82,7 +82,7 @@ private class WindowsCredentialStore : SecretStore {
     private val target = "$SERVICE/$ACCOUNT"
     private val api: CredentialsApi = Native.load("Advapi32", CredentialsApi::class.java)
 
-    private fun align(offset: Int, alignment: Int) = (offset + alignment - 1) / alignment * alignment
+    private fun align(offset: Long, alignment: Long) = (offset + alignment - 1) / alignment * alignment
 
     /** Native memory holding a zero-terminated UTF-16 string, as the Win32 API expects. */
     private fun wideString(value: String): Pointer =
@@ -112,9 +112,9 @@ private class WindowsCredentialStore : SecretStore {
         val targetName = wideString(target)
         val userName = wideString(LABEL)
 
-        val credential = Memory(structSize.toLong()).apply {
+        val credential = Memory(structSize).apply {
             clear()
-            setInt(4, CRED_TYPE_GENERIC)
+            setInt(4L, CRED_TYPE_GENERIC)
             setPointer(targetNameOffset, targetName)
             setInt(blobSizeOffset, bytes.size)
             setPointer(blobOffset, blob)
