@@ -1,7 +1,5 @@
-package io.github.famousmonsterr.totpauthenticator
+package io.github.famousmonsterr.totpauthenticator.core
 
-import io.github.famousmonsterr.totpauthenticator.core.currentTimeSeconds
-import io.github.famousmonsterr.totpauthenticator.core.hmacSha1
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 

@@ -1,10 +1,12 @@
 package io.github.famousmonsterr.totpauthenticator
 
+import com.sun.jna.LastErrorException
 import com.sun.jna.Memory
-import com.sun.jna.platform.win32.Advapi32Util
-import com.sun.jna.platform.win32.Win32Exception
-import com.sun.jna.platform.win32.WinCred
-import com.sun.jna.platform.win32.WinError
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.PointerByReference
+import com.sun.jna.Structure
+import com.sun.jna.WString
 import io.github.famousmonsterr.totpauthenticator.core.SecretStore
 import java.io.IOException
 import java.nio.charset.StandardCharsets
@@ -17,6 +19,52 @@ import java.util.concurrent.TimeUnit
 private const val SERVICE = "totp-authenticator"
 private const val ACCOUNT = "accounts"
 private const val LABEL = "TOTP Authenticator"
+
+private const val CRED_TYPE_GENERIC = 1
+private const val CRED_PERSIST_LOCAL_MACHINE = 2
+private const val ERROR_NOT_FOUND = 1168
+
+/** Layout of the Win32 CREDENTIAL structure from wincred.h. */
+@Structure.FieldOrder(
+    "Flags", "Type", "TargetName", "Comment", "LastWritten", "CredentialBlobSize", "CredentialBlob",
+    "Persist", "AttributeCount", "Attributes", "TargetAlias", "UserName",
+)
+class Credential : Structure {
+    constructor()
+
+    constructor(pointer: Pointer) : super(pointer)
+
+    @JvmField var Flags: Int = 0
+
+    @JvmField var Type: Int = 0
+
+    @JvmField var TargetName: WString? = null
+
+    @JvmField var Comment: WString? = null
+
+    @JvmField var LastWritten: FileTime = FileTime()
+
+    @JvmField var CredentialBlobSize: Int = 0
+
+    @JvmField var CredentialBlob: Pointer? = null
+
+    @JvmField var Persist: Int = 0
+
+    @JvmField var AttributeCount: Int = 0
+
+    @JvmField var Attributes: Pointer? = null
+
+    @JvmField var TargetAlias: WString? = null
+
+    @JvmField var UserName: WString? = null
+}
+
+@Structure.FieldOrder("dwLowDateTime", "dwHighDateTime")
+class FileTime : Structure {
+    @JvmField var dwLowDateTime: Int = 0
+
+    @JvmField var dwHighDateTime: Int = 0
+}
 
 /** Picks the protected storage the current desktop OS offers. */
 fun createSecretStore(): SecretStore {
@@ -58,32 +106,43 @@ private class MacKeychainStore : SecretStore {
 
 private class WindowsCredentialStore : SecretStore {
     private val target = "$SERVICE/$ACCOUNT"
+    private val api: CredentialsApi = Native.load("Advapi32", CredentialsApi::class.java)
 
-    override fun get(): String? = try {
-        val credential = Advapi32Util.credentialRead(target, WinCred.CRED_TYPE_GENERIC)
-        String(credential.CredentialBlob.getByteArray(0, credential.CredentialBlobSize), Charsets.UTF_8)
-    } catch (e: Win32Exception) {
-        if (e.code == WinError.ERROR_NOT_FOUND) null else throw e
+    override fun get(): String? {
+        val reference = PointerByReference()
+        try {
+            api.CredReadW(WString(target), CRED_TYPE_GENERIC, 0, reference)
+        } catch (e: LastErrorException) {
+            if (e.errorCode == ERROR_NOT_FOUND) return null else throw e
+        }
+        val pointer = reference.pointer ?: return null
+        try {
+            val credential = Credential(pointer).apply { read() }
+            val blob = credential.CredentialBlob ?: return null
+            return String(blob.getByteArray(0, credential.CredentialBlobSize), Charsets.UTF_8)
+        } finally {
+            api.CredFree(pointer)
+        }
     }
 
     override fun set(value: String) {
-        val blob = value.toByteArray(Charsets.UTF_8)
-        val credential = WinCred.CREDENTIAL().apply {
-            Type = WinCred.CRED_TYPE_GENERIC.toByte()
-            TargetName = target
-            CredentialBlobSize = blob.size
-            CredentialBlob = Memory(blob.size.toLong()).apply { write(0, blob, 0, blob.size) }
-            Persist = WinCred.CRED_PERSIST_LOCAL_MACHINE
-            UserName = LABEL
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val credential = Credential().apply {
+            Type = CRED_TYPE_GENERIC
+            TargetName = WString(target)
+            CredentialBlobSize = bytes.size
+            CredentialBlob = Memory(bytes.size.toLong()).apply { write(0, bytes, 0, bytes.size) }
+            Persist = CRED_PERSIST_LOCAL_MACHINE
+            UserName = WString(LABEL)
         }
-        Advapi32Util.credentialWrite(credential)
+        check(api.CredWriteW(credential, 0)) { "Windows Credential Manager refused to store the account list" }
     }
 
     override fun clear() {
         try {
-            Advapi32Util.credentialDelete(target, WinCred.CRED_TYPE_GENERIC)
-        } catch (e: Win32Exception) {
-            if (e.code != WinError.ERROR_NOT_FOUND) throw e
+            api.CredDeleteW(WString(target), CRED_TYPE_GENERIC, 0)
+        } catch (e: LastErrorException) {
+            if (e.errorCode != ERROR_NOT_FOUND) throw e
         }
     }
 }
@@ -125,7 +184,8 @@ private class LinuxSecretStore : SecretStore {
     }
 
     override fun get(): String? {
-        val fromKeyring = if (hasSecretTool) secretTool(listOf("lookup", "service", SERVICE, "account", ACCOUNT)) else null
+        val fromKeyring =
+            if (hasSecretTool) secretTool(listOf("lookup", "service", SERVICE, "account", ACCOUNT)) else null
         if (fromKeyring != null) return fromKeyring
         return if (Files.exists(file)) Files.readString(file) else null
     }

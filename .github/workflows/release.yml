@@ -66,13 +66,7 @@ jobs:
           TOTP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           TOTP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           TOTP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          for attempt in 1 2 3; do
-            if bash ./gradlew assembleRelease --no-daemon --stacktrace; then exit 0; fi
-            echo "Gradle failed (attempt $attempt of 3); retrying in 60 s in case a repository rate-limited us"
-            sleep 60
-          done
-          exit 1
+        run: bash tools/gradle-retry.sh assembleRelease
 
       - name: Collect
         env:
@@ -102,13 +96,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build and test
-        run: |
-          for attempt in 1 2 3; do
-            if bash ./gradlew desktopTest packageDeb createDistrib --no-daemon --stacktrace; then exit 0; fi
-            echo "Gradle failed (attempt $attempt of 3); retrying in 60 s in case a repository rate-limited us"
-            sleep 60
-          done
-          exit 1
+        run: bash tools/gradle-retry.sh desktopTest packageDeb createDistrib
 
       - name: Smoke test (the app must start and keep running)
         run: |
@@ -147,15 +135,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build and test
-        shell: pwsh
-        run: |
-          foreach ($attempt in 1..3) {
-            bash ./gradlew desktopTest packageMsi createDistrib --no-daemon --stacktrace
-            if ($LASTEXITCODE -eq 0) { exit 0 }
-            Write-Host "Gradle failed (attempt $attempt of 3); retrying in 60 s in case a repository rate-limited us"
-            Start-Sleep -Seconds 60
-          }
-          exit 1
+        run: bash tools/gradle-retry.sh desktopTest packageMsi createDistrib
 
       - name: Smoke test (the app must start and keep running)
         shell: pwsh
@@ -206,13 +186,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build and test
-        run: |
-          for attempt in 1 2 3; do
-            if bash ./gradlew desktopTest packageDmg createDistrib --no-daemon --stacktrace; then exit 0; fi
-            echo "Gradle failed (attempt $attempt of 3); retrying in 60 s in case a repository rate-limited us"
-            sleep 60
-          done
-          exit 1
+        run: bash tools/gradle-retry.sh desktopTest packageDmg createDistrib
 
       - name: Smoke test and screenshot
         run: |
