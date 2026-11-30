@@ -126,15 +126,11 @@ compose.desktop {
             packageVersion = appVersionName
             description = "Two-factor authentication codes for macOS, Windows, Linux and Android"
             vendor = "FamousMonsterr"
-            license = "MIT"
 
             macOS {
                 bundleID = "io.github.famousmonsterr.totpauthenticator"
                 dockName = "TOTP Authenticator"
                 iconFile.set(project.file("src/desktopMain/resources/icon/app.icns"))
-                infoPlist {
-                    extraKeys["NSHumanReadableCopyright"] = "Copyright (c) 2026 FamousMonsterr. MIT License."
-                }
             }
             windows {
                 iconFile.set(project.file("src/desktopMain/resources/icon/app.ico"))

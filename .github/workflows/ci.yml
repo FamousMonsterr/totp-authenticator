@@ -5,8 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# Several parallel builds at once trip the rate limits of the dependency repositories,
+# so superseded runs are cancelled and Dependabot pull requests wait for their merge instead.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
+    if: github.actor != 'dependabot[bot]'
     name: Test, Android debug APK, Linux package
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +31,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Build and test
-        run: bash ./gradlew desktopTest assembleDebug packageDeb createDistrib --no-daemon --stacktrace
+        run: |
+          for attempt in 1 2 3; do
+            if bash ./gradlew desktopTest assembleDebug packageDeb createDistrib --no-daemon --stacktrace; then exit 0; fi
+            echo "Gradle failed (attempt $attempt of 3); retrying in 60 s in case a repository rate-limited us"
+            sleep 60
+          done
+          exit 1
 
       - name: Smoke test (the desktop app must start and keep running)
         run: |
