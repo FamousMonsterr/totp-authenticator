@@ -12,7 +12,7 @@ import com.sun.jna.win32.StdCallLibrary;
  */
 public interface CredentialsApi extends StdCallLibrary {
 
-    boolean CredWriteW(Credential credential, int flags);
+    boolean CredWriteW(Pointer credential, int flags);
 
     void CredReadW(WString target, int type, int flags, PointerByReference credential) throws LastErrorException;
 
