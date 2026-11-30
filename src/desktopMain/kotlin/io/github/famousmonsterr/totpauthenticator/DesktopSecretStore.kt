@@ -95,7 +95,7 @@ private class WindowsCredentialStore : SecretStore {
         } catch (e: LastErrorException) {
             if (e.errorCode == ERROR_NOT_FOUND) return null else throw e
         }
-        val credential = reference.pointer ?: return null
+        val credential = reference.value ?: return null
         try {
             val size = credential.getInt(blobSizeOffset)
             val blob = credential.getPointer(blobOffset)
