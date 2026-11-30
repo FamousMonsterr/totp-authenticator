@@ -9,8 +9,10 @@
 
 A two-factor authentication app that generates TOTP codes on **macOS, Windows, Linux and Android**, from one Kotlin Multiplatform codebase.
 
+![TOTP Authenticator on macOS](docs/screenshot-macos.png)
+
 - **Works with any service** that shows an authenticator QR code or a setup key: GitHub, Google, Microsoft, Dropbox and so on.
-- **No network, no accounts, no telemetry.** Codes are computed on the device. The Android build declares no permissions at all.
+- **No network, no accounts, no telemetry.** Codes are computed on the device, and the Android build has no permission to go online.
 - **Keys live in the storage the OS protects**: the macOS Keychain, Windows Credential Manager, the Linux Secret Service (or a file only you can read) and the Android Keystore.
 - **Any number of accounts**, each with a live countdown. Click a row to copy its code.
 
@@ -52,7 +54,7 @@ Save the recovery codes the service offers. This app does not sync anything: a k
 
 ## Security
 
-- The app contains no networking code. The Android package declares no permissions.
+- The app contains no networking code. The Android package requests no `INTERNET` and no permission that guards user data; the only entries in its manifest are signature-level helpers that the AndroidX libraries add.
 - Keys are handed to the OS-protected storage of each platform and are never written in plain text, with one exception: on Linux without a Secret Service the key goes to `~/.local/share/totp-authenticator/accounts.json`, readable by your user only.
 - There is no cloud sync, no import from untrusted sources and no camera access.
 

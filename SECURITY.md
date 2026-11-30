@@ -10,7 +10,7 @@ Please use GitHub's private vulnerability reporting on this repository ("Securit
 
 ## What this app promises
 
-- Codes are computed on the device. The app contains no networking code and the Android package declares no permissions.
+- Codes are computed on the device. The app contains no networking code, and the Android package requests no `INTERNET` and no permission that guards user data.
 - Keys are stored through the protected storage of the operating system: the macOS Keychain, Windows Credential Manager, the Linux Secret Service, and the Android Keystore.
 - There is no sync, no analytics and no third-party services.
 
